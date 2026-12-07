@@ -26,6 +26,8 @@ jobs:
     # The Version Packages PR consumes changesets rather than adding them.
     if: github.event.pull_request.head.ref != 'changeset-release/main'
     runs-on: homelab-1gb
+    # The homelab runners only take jobs in a container; this one has git.
+    container: node:24
     steps:
       - name: Opted out
         if: contains(github.event.pull_request.labels.*.name, 'no-changeset')
