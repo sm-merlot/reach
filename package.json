@@ -1,0 +1,14 @@
+{
+  "name": "reach",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Version and changelog tooling only; reach itself is Dart (pubspec.yaml).",
+  "scripts": {
+    "version": "changeset version && node scripts/sync-pubspec.js",
+    "tag": "node scripts/create-tag.js",
+    "test": "node --test scripts/*.test.js"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^3.1.0"
+  }
+}

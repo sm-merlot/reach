@@ -6,7 +6,9 @@
   ],
   "description": [
     "Renovate runs from the home repo's workflow (sm-merlot/home, .github/workflows/renovate.yml) as the merlot-renovate app, hourly; this file decides what it does here.",
-    "Updates are batched once a week, one PR per ecosystem for minor and patch, and one PR per major. Security fixes from GitHub's vulnerability alerts open straight away."
+    "Updates are batched once a week, one PR per ecosystem for minor and patch, and one PR per major. Security fixes from GitHub's vulnerability alerts open straight away.",
+    "A PR that changes what consumers install (pubspec.yaml/pubspec.lock dependencies) gets a patch changeset from scripts/renovate-changeset.js (postUpgradeTasks), so it reaches the next Version Packages PR; home's renovate workflow allows that command (RENOVATE_ALLOWED_COMMANDS). Merging that PR tags vX.Y.Z, and Stitches' Renovate opens the PR that moves its pin to the new tag. Dev dependencies, Actions and npm need no release: their PRs are labelled no-changeset.",
+    "Minor, patch and digest updates merge themselves once every check on the PR is green (Renovate checks, on its next hourly run; with no checks at all it waits). platformAutomerge is off because these private repos have no branch protection, so GitHub's own auto-merge would not wait for checks. Majors wait for a human."
   ],
   "timezone": "Europe/Paris",
   "schedule": [
@@ -14,9 +16,23 @@
   ],
   "prConcurrentLimit": 6,
   "prHourlyLimit": 3,
+  "platformAutomerge": false,
   "labels": [
     "dependencies"
   ],
+  "gitIgnoredAuthors": [
+    "github-actions[bot]@users.noreply.github.com",
+    "41898282+github-actions[bot]@users.noreply.github.com"
+  ],
+  "postUpgradeTasks": {
+    "commands": [
+      "node scripts/renovate-changeset.js {{{branchName}}}"
+    ],
+    "fileFilters": [
+      ".changeset/*.md"
+    ],
+    "executionMode": "branch"
+  },
   "packageRules": [
     {
       "description": "Every major gets its own PR and waits to be read.",
@@ -29,7 +45,16 @@
       ]
     },
     {
-      "description": "Dart packages: minor and patch in one PR. ci.yml runs on it.",
+      "description": "Minor, patch and digest updates automerge once CI is green; their changeset rides into the next Version Packages PR.",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "Dart dependencies consumers install: minor and patch in one PR, with a changeset. ci.yml runs on it.",
       "matchManagers": [
         "pub"
       ],
@@ -37,7 +62,10 @@
         "minor",
         "patch"
       ],
-      "groupName": "dart dependencies"
+      "groupName": "dart dependencies",
+      "matchDepTypes": [
+        "dependencies"
+      ]
     },
     {
       "description": "Actions and workflow container images: minor and patch in one PR.",
@@ -49,7 +77,41 @@
         "patch",
         "digest"
       ],
-      "groupName": "github actions"
+      "groupName": "github actions",
+      "addLabels": [
+        "no-changeset"
+      ]
+    },
+    {
+      "description": "Dart dev dependencies (lints, test): never installed by consumers, so no release. Their own branch, which renovate-changeset.js skips, and the no-changeset label for the check.",
+      "matchManagers": [
+        "pub"
+      ],
+      "matchDepTypes": [
+        "dev_dependencies"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "dart dev dependencies",
+      "addLabels": [
+        "no-changeset"
+      ]
+    },
+    {
+      "description": "npm (changesets, release tooling only): minor and patch in one PR. Nothing here ships.",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "npm dependencies",
+      "addLabels": [
+        "no-changeset"
+      ]
     }
   ]
 }

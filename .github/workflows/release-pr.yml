@@ -1,0 +1,66 @@
+name: Release PR
+
+# Keeps a "chore: version packages" PR open with the pending changesets.
+# Merging it bumps package.json and pubspec.yaml and writes CHANGELOG.md; the
+# run on that merge tags vX.Y.Z. Consumers pin that tag's commit (Stitches'
+# test.yml, with the tag in a comment), and Renovate there opens the PR that
+# moves them to a new tag. Nothing else is published.
+
+on:
+  push:
+    branches: [main]
+
+concurrency: ${{ github.workflow }}-${{ github.ref }}
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  version:
+    runs-on: homelab-1gb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - run: npm ci
+
+      # Tags are pushed as github-actions[bot].
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - uses: changesets/action@v2
+        id: changesets
+        with:
+          version-script: npm run version
+          commit-message: 'chore: version packages'
+          pr-title: 'chore: version packages'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # No changesets pending: this push is the merged version PR (or nothing
+      # to release). Tag the version if it has no tag yet.
+      - name: Tag the version
+        if: steps.changesets.outputs.has-changesets == 'false'
+        run: npm run tag
+
+      # A PR opened with GITHUB_TOKEN starts no workflows, so Request review
+      # never sees the version PR: assign Scott and request his review here.
+      - name: Assign the version PR to Scott and request his review
+        if: steps.changesets.outputs.pr-number != ''
+        continue-on-error: true
+        uses: actions/github-script@v9
+        env:
+          PR_NUMBER: ${{ steps.changesets.outputs.pr-number }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const number = Number(process.env.PR_NUMBER);
+            await github.rest.issues.addAssignees({ owner, repo, issue_number: number, assignees: ['scme0'] });
+            await github.rest.pulls.requestReviewers({ owner, repo, pull_number: number, reviewers: ['scme0'] });
