@@ -1,0 +1,68 @@
+name: Changeset check
+
+# Fails a PR that changes what consumers install without adding a changeset,
+# so the change reaches a tagged version. Consumers run
+# `dart pub global activate --source git ... --git-ref <tag's commit>`, which
+# installs bin/, lib/ and the dependencies in pubspec.yaml/pubspec.lock.
+# Tests, docs and CI need none; a PR that ships nothing users would notice
+# can say so with the `no-changeset` label. The same paths as
+# scripts/renovate-changeset.js, which writes Renovate's.
+
+on:
+  pull_request:
+    branches: [main]
+    # labeled/unlabeled so adding or removing `no-changeset` re-runs the check.
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changeset:
+    # The Version Packages PR consumes changesets rather than adding them.
+    if: github.event.pull_request.head.ref != 'changeset-release/main'
+    runs-on: homelab-1gb
+    # The homelab runners only take jobs in a container; this one has git.
+    container: node:24
+    steps:
+      - name: Opted out
+        if: contains(github.event.pull_request.labels.*.name, 'no-changeset')
+        run: echo "Labelled no-changeset; nothing to check."
+
+      - uses: actions/checkout@v7
+        if: ${{ !contains(github.event.pull_request.labels.*.name, 'no-changeset') }}
+        with:
+          fetch-depth: 0
+
+      - name: Check for a changeset
+        if: ${{ !contains(github.event.pull_request.labels.*.name, 'no-changeset') }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # The checkout belongs to the runner's user, not the container's.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          base=$(git merge-base "$BASE_SHA" "$HEAD_SHA")
+          shipping=$(git diff --name-only "$base" "$HEAD_SHA" -- bin lib pubspec.yaml pubspec.lock)
+          changesets=$(git diff --name-only --diff-filter=AM "$base" "$HEAD_SHA" -- \
+            '.changeset/*.md' ':!.changeset/README.md')
+
+          if [ -z "$shipping" ]; then
+            echo "Nothing consumers install changed; no changeset needed."
+            exit 0
+          fi
+          if [ -n "$changesets" ]; then
+            echo "Changeset found:"
+            echo "$changesets"
+            exit 0
+          fi
+          echo "::error::This PR changes what consumers install but adds no changeset."
+          echo "$shipping"
+          echo
+          echo "Run 'npx changeset' and commit the file, or add the 'no-changeset'"
+          echo "label if this PR ships nothing users would notice."
+          exit 1

@@ -115,7 +115,9 @@ jobs:
         with:
           fetch-depth: 0
       - uses: dart-lang/setup-dart@v1
-      - run: dart pub global activate --source git https://github.com/sm-merlot/reach --git-ref <sha>
+      # A release tag's commit, with the tag after it: Renovate moves both
+      # (see Versions below).
+      - run: dart pub global activate --source git https://github.com/sm-merlot/reach --git-ref <sha> # v0.1.0
       - id: reach
         run: reach --github-output --summary --hotspots
 
@@ -154,6 +156,25 @@ Pass `--fail` to make it fail the job instead.
   generated in CI, add the generator's inputs to `full_run`.
 - File-level, not symbol-level: changing one function reaches every test that
   imports its file. Coarser than it could be, never finer.
+
+## Versions
+
+Releases are tags, `vX.Y.Z`, made by merging the "chore: version packages" PR
+(changesets; see `.changeset/README.md`). Pin a tag's commit with the tag as a
+comment, as above. Renovate can then move the pin with a regex custom manager:
+
+```json
+{
+  "customType": "regex",
+  "managerFilePatterns": ["/^\\.github/workflows/.+\\.ya?ml$/"],
+  "matchStrings": ["sm-merlot/reach --git-ref (?<currentDigest>[0-9a-f]{40}) # (?<currentValue>v\\S+)"],
+  "depNameTemplate": "sm-merlot/reach",
+  "datasourceTemplate": "github-tags"
+}
+```
+
+Dependency updates to reach get a patch release, so a consumer picks them up
+with its next pin bump.
 
 ## Development
 
