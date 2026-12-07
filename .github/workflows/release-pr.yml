@@ -28,8 +28,10 @@ jobs:
 
       - run: npm ci
 
-      # Tags are pushed as github-actions[bot].
+      # Tags are pushed as github-actions[bot]. The checkout belongs to the
+      # runner's user, not the container's: git refuses it without safe.directory.
       - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 

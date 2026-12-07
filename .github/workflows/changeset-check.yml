@@ -44,6 +44,8 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          # The checkout belongs to the runner's user, not the container's.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           base=$(git merge-base "$BASE_SHA" "$HEAD_SHA")
           shipping=$(git diff --name-only "$base" "$HEAD_SHA" -- bin lib pubspec.yaml pubspec.lock)
           changesets=$(git diff --name-only --diff-filter=AM "$base" "$HEAD_SHA" -- \
