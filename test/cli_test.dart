@@ -118,6 +118,14 @@ void main() {
     expect(r.stderr, contains('unknown key "nope"'));
   });
 
+  test('an "always" test that does not exist exits 2', () async {
+    final t = await project();
+    t.write({'reach.yaml': 'always: [test/a_test.dart, test/old_test.dart]\n'});
+    final r = await reach(t.root, ['--base', 'main']);
+    expect(r.exitCode, 2);
+    expect(r.stderr, contains('do not exist: test/old_test.dart\n'));
+  });
+
   test('--full forces a full run with the reason', () async {
     final t = await project();
     final r = await reach(t.root, ['--base', 'main', '--full', 'release PR']);

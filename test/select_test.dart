@@ -102,6 +102,74 @@ void main() {
     expect(s.fullReasons, ['release PR', 'no merge base']);
   });
 
+  group('always', () {
+    const scanner = 'always: [test/b_test.dart]';
+    const notes = """
+always:
+  - test: test/b_test.dart
+    when: [lib/notes.md, lib/a.dart]
+""";
+
+    test('a test with no "when" runs for any Dart change', () {
+      expect(_select(['lib/a.dart'], yaml: scanner).tests,
+          ['test/a_test.dart', 'test/b_test.dart']);
+    });
+
+    test('a deleted Dart file counts: a test may have read it', () {
+      final s = _select(['lib/gone.dart'], yaml: scanner);
+      expect(s.mode, Mode.selected);
+      expect(s.tests, ['test/b_test.dart']);
+    });
+
+    test('a test with no "when" does not run for ignored files', () {
+      expect(_select(['README.md'], yaml: scanner).mode, Mode.none);
+    });
+
+    test('"when" runs the test for a file that is otherwise ignored', () {
+      final s = _select(['lib/notes.md', 'README.md'], yaml: notes);
+      expect(s.mode, Mode.selected);
+      expect(s.tests, ['test/b_test.dart']);
+      expect(s.changed, {
+        'lib/notes.md': FileKind.watched,
+        'README.md': FileKind.ignored,
+      });
+    });
+
+    test('"when" adds to what a Dart file reaches, and only for its files', () {
+      expect(_select(['lib/a.dart'], yaml: notes).tests,
+          ['test/a_test.dart', 'test/b_test.dart']);
+      expect(_select(['test/a_test.dart'], yaml: notes).tests,
+          ['test/a_test.dart']);
+    });
+
+    test('"when" does not stop an unknown file running everything', () {
+      final s = _select(['assets/x.png'],
+          yaml: 'always: [{test: test/b_test.dart, when: [assets/**]}]');
+      expect(s.mode, Mode.full);
+    });
+
+    test('--only leaves it out like any other test', () {
+      expect(
+          _select(['lib/a.dart'],
+              yaml: scanner, only: ['test/eval/eval_test.dart']).mode,
+          Mode.none);
+    });
+
+    test('rejects entries it cannot read', () {
+      for (final bad in [
+        'always: test/b_test.dart',
+        'always: [1]',
+        'always: [{test: test/b_test.dart}]',
+        'always: [{test: test/b_test.dart, when: []}]',
+        'always: [{test: test/b_test.dart, when: x}]',
+        'always: [{test: test/b_test.dart, on: [x]}]',
+      ]) {
+        expect(() => ReachConfig.fromYaml(bad), throwsFormatException,
+            reason: bad);
+      }
+    });
+  });
+
   test('reach.yaml rejects unknown keys and bad types', () {
     expect(() => ReachConfig.fromYaml('full-run: [x]'), throwsFormatException);
     expect(() => ReachConfig.fromYaml('roots: lib'), throwsFormatException);

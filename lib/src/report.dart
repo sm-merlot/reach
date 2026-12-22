@@ -191,6 +191,7 @@ String jsonReport(Selection s, {Hotspots? hotspots}) =>
 String _kindLabel(FileKind k) => switch (k) {
       FileKind.fullRun => 'full_run',
       FileKind.ignored => 'ignored',
+      FileKind.watched => 'watched',
       FileKind.graph => 'code',
       FileKind.removed => 'removed',
       FileKind.unknown => 'unknown',

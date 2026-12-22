@@ -4,6 +4,19 @@ import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
+/// A test that reads project files as text at runtime, so no import links it to
+/// them: an entry of `always` in `reach.yaml`.
+class AlwaysTest {
+  AlwaysTest(this.test, {this.when});
+
+  /// The test file, relative to the project root.
+  final String test;
+
+  /// The files that run it when one changes. Null runs it whenever any `.dart`
+  /// file under a root changes.
+  final List<Glob>? when;
+}
+
 /// What `reach.yaml` says, or the defaults when there is none.
 ///
 /// Every changed file lands in exactly one of four places, checked in this
@@ -15,12 +28,15 @@ import 'package:yaml/yaml.dart';
 /// 3. A `.dart` file under one of the [roots]: the tests that reach it run.
 /// 4. Anything else: the whole suite runs. A fixture, an asset or a file type
 ///    nobody listed costs a full run rather than a skipped test.
+///
+/// [always] then adds tests the graph cannot link to what changed.
 class ReachConfig {
   ReachConfig({
     required this.roots,
     required this.tests,
     required this.fullRun,
     required this.ignore,
+    this.always = const [],
   });
 
   /// Directories whose `.dart` files make up the graph. Test helpers live
@@ -32,6 +48,9 @@ class ReachConfig {
 
   final List<Glob> fullRun;
   final List<Glob> ignore;
+
+  /// Tests that also run for changes no import leads from.
+  final List<AlwaysTest> always;
 
   static const fileName = 'reach.yaml';
 
@@ -74,7 +93,7 @@ class ReachConfig {
       throw FormatException('$source: "$key" must be a list of strings');
     }
 
-    final known = {'roots', 'tests', 'full_run', 'ignore'};
+    final known = {'roots', 'tests', 'full_run', 'ignore', 'always'};
     for (final key in map?.keys ?? const <Object?>[]) {
       if (!known.contains(key)) {
         throw FormatException(
@@ -93,7 +112,30 @@ class ReachConfig {
       fullRun:
           [...defaultFullRun, ...strings('full_run')].map(Glob.new).toList(),
       ignore: [...defaultIgnore, ...strings('ignore')].map(Glob.new).toList(),
+      always: _always(map?['always'], source),
     );
+  }
+
+  static List<AlwaysTest> _always(Object? value, String source) {
+    if (value == null) return const [];
+    Never bad() => throw FormatException('$source: each "always" entry must be '
+        'a test file, or a map of "test" (a test file) and "when" (a list of '
+        'globs)');
+    if (value is! YamlList) bad();
+    return [
+      for (final Object? e in value)
+        switch (e) {
+          final String test => AlwaysTest(test),
+          YamlMap(length: 2) => switch ((e['test'], e['when'])) {
+              (final String test, final YamlList globs)
+                  when globs.isNotEmpty && globs.every((g) => g is String) =>
+                AlwaysTest(test,
+                    when: globs.cast<String>().map(Glob.new).toList()),
+              _ => bad(),
+            },
+          _ => bad(),
+        }
+    ];
   }
 
   bool isUnderRoot(String path) =>

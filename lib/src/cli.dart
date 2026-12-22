@@ -97,6 +97,12 @@ Future<int> run(List<String> argv) async {
     return 2;
   }
   final graph = ImportGraph.build(root, config);
+  final missing = missingAlwaysTests(config, graph);
+  if (missing.isNotEmpty) {
+    stderr.writeln('reach: ${ReachConfig.fileName} lists tests under "always" '
+        'that do not exist: ${missing.join(', ')}');
+    return 2;
+  }
 
   if (cmd.name == 'hotspots') {
     final h = Hotspots.of(graph);
