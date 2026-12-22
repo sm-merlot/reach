@@ -3,7 +3,7 @@ description: >-
   Finds the tests a change can reach through the import graph, so CI runs
   those instead of the whole suite, and reports which files reach the most
   tests.
-version: 0.1.0
+version: 0.2.0
 publish_to: none
 repository: https://github.com/sm-merlot/reach
 
