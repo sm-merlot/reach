@@ -21,6 +21,10 @@ enum FileKind {
   /// Matches `ignore`.
   ignored,
 
+  /// Matches `ignore`, but an `always` test names it under `when`, so it runs
+  /// that test.
+  watched,
+
   /// A `.dart` file in the graph.
   graph,
 
@@ -59,14 +63,28 @@ class Selection {
 
 FileKind classify(String path, ReachConfig config, ImportGraph graph) {
   if (config.fullRun.any((g) => g.matches(path))) return FileKind.fullRun;
-  if (config.ignore.any((g) => g.matches(path))) return FileKind.ignored;
+  if (config.ignore.any((g) => g.matches(path))) {
+    return config.always.any((a) => _names(a, path))
+        ? FileKind.watched
+        : FileKind.ignored;
+  }
   if (path.endsWith('.dart') && config.isUnderRoot(path)) {
     return graph.contains(path) ? FileKind.graph : FileKind.removed;
   }
   return FileKind.unknown;
 }
 
-/// Picks the tests [changed] can reach.
+bool _names(AlwaysTest a, String path) =>
+    a.when?.any((g) => g.matches(path)) ?? false;
+
+/// The `always` tests in [config] that are not tests in [graph]: renamed or
+/// deleted since they were listed, so they would silently stop running.
+List<String> missingAlwaysTests(ReachConfig config, ImportGraph graph) => [
+      for (final a in config.always)
+        if (!graph.tests.contains(a.test)) a.test
+    ];
+
+/// Picks the tests [changed] can reach, plus the `always` tests it triggers.
 ///
 /// [only] limits the tests considered, for a job that runs a fixed set (one
 /// eval file): the answer is then whether any of those is reached. [forceFull]
@@ -106,7 +124,15 @@ Selection select({
     for (final e in kinds.entries)
       if (e.value == FileKind.graph) e.key
   ]);
-  final tests = universe.where(reached.contains).toList();
+  final dartChanged =
+      kinds.values.any((k) => k == FileKind.graph || k == FileKind.removed);
+  final always = {
+    for (final a in config.always)
+      if (a.when == null ? dartChanged : changed.any((f) => _names(a, f)))
+        a.test
+  };
+  final tests =
+      universe.where((t) => reached.contains(t) || always.contains(t)).toList();
   return Selection(
     mode: tests.isEmpty ? Mode.none : Mode.selected,
     tests: tests,

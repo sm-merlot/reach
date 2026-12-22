@@ -94,7 +94,19 @@ ignore:
   - android/**
   - ios/**
   - site/**
+
+# Tests that read project files as text, which no import shows. Default: none.
+always:
+  # Runs whenever any .dart file under a root changes (it scans lib/).
+  - test/l10n/calls_test.dart
+  # Runs when one of these changes, even if `ignore` matches it.
+  - test: test/l10n/notes_test.dart
+    when: [lib/l10n/notes.md]
 ```
+
+An ignored file named under `when` is reported as `watched`. A test listed under `always` that no longer exists is an error (exit code 2),
+so a rename cannot quietly drop it. `always` only adds tests: a file that runs
+everything still does.
 
 Globs use [package:glob](https://pub.dev/packages/glob) syntax, matched
 against paths relative to the project root.
@@ -151,7 +163,10 @@ Pass `--fail` to make it fail the job instead.
   fixture, `Isolate.spawnUri`) has no import to follow. A non-Dart file changed
   that way counts as unknown and runs everything, which is safe. A `.dart` file
   used that way is the trap: under a root, nothing imports it, so changing it
-  runs nothing. Keep such files outside the roots, where they count as unknown.
+  runs nothing. Keep such files outside the roots, where they count as unknown,
+  or list the test under `always`.
+- A test that reads source files as text (one that scans `lib/` for a pattern)
+  is not linked to them either. List it under `always`.
 - Generated code is followed like any other file when it is committed. If it is
   generated in CI, add the generator's inputs to `full_run`.
 - File-level, not symbol-level: changing one function reaches every test that
